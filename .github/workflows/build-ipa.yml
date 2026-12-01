@@ -1,0 +1,56 @@
+name: Build IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    name: Compilation iOS (non signée)
+    runs-on: macos-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Récupérer le projet
+        uses: actions/checkout@v4
+
+      - name: Afficher la chaîne d'outils
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos || true
+
+      - name: Compiler l'application
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Calculatrice.xcodeproj \
+            -scheme Calculatrice \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            build
+
+      - name: Empaqueter en .ipa
+        run: |
+          APP="build/Build/Products/Release-iphoneos/Calculatrice.app"
+          test -d "$APP" || { echo "Application introuvable : $APP"; exit 1; }
+          rm -rf Payload Calculatrice.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry Calculatrice.ipa Payload
+          ls -lh Calculatrice.ipa
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP/Info.plist"
+
+      - name: Publier le .ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: Calculatrice-ipa
+          path: Calculatrice.ipa
+          if-no-files-found: error
+          retention-days: 7
